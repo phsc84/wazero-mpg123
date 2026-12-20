@@ -1,0 +1,76 @@
+# Builds mpg123.wasm in the pinned container, checks that the build is
+# reproducible, tests it end to end with wazero, and publishes it on tags
+# (SPEC-thirdparty TP-4).
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Build (container)
+        run: build/docker-build.sh
+
+      - name: Reproducibility (second build, same SHA-256)
+        run: |
+          cp out/SHA256SUMS /tmp/first.sha256
+          build/docker-build.sh
+          diff /tmp/first.sha256 out/SHA256SUMS
+          echo "reproducible: $(cut -d' ' -f1 out/SHA256SUMS)"
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: test/go.mod
+
+      - name: lame, and a native mpg123 from the same tarball with the same decoder
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq lame
+          mkdir -p /tmp/native
+          tar -xjf upstream/mpg123-*.tar.bz2 -C /tmp/native --strip-components=1
+          cd /tmp/native
+          ./configure --quiet --with-cpu=generic_fpu --with-audio=dummy --with-default-audio=dummy \
+            --enable-modules=no --disable-shared --enable-static
+          make -j"$(nproc)" -s
+          echo "MPG123_NATIVE=/tmp/native/src/mpg123" >> "$GITHUB_ENV"
+
+      - name: Test with wazero
+        working-directory: test
+        run: |
+          go mod verify
+          go test -v -count=1 ./...
+
+      - name: Speed with wazero (SPEC-audio AS-3)
+        working-directory: test
+        run: go test -v -count=1 -run TestAgainstNative ./...
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mpg123.wasm
+          path: out/
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Works for a tag pushed with git and for a release created in the
+          # GitHub UI (the release then exists already and gets the assets).
+          files=$(ls out/*.wasm out/SHA256SUMS out/VERSION)
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" $files --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" $files --title "$GITHUB_REF_NAME" --notes-file out/VERSION
+          fi

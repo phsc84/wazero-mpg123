@@ -1,0 +1,17 @@
+# Keeps wazero (Go test module), the GitHub Actions and the build container's
+# base image up to date. wasi-sdk and the upstream library are pinned by hand
+# (build/Dockerfile, UPSTREAM.env) and watched by upstream-check.yml.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: "/test"
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: "/build"
+    schedule:
+      interval: weekly

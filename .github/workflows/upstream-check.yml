@@ -1,0 +1,77 @@
+# Weekly check of the tracked upstream (SPEC-thirdparty TP-10): a newer
+# mpg123 release on mpg123.de, or a known vulnerability affecting the pinned
+# version, opens an issue. mpg123 is developed in Subversion, so OSV.dev
+# can't match it by commit; the check asks OSV for advisories in the Debian
+# ecosystem (which compares versions as dpkg does) for the pinned version.
+name: upstream-check
+
+on:
+  schedule:
+    - cron: "23 5 * * 1"   # Mondays 05:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read UPSTREAM.env
+        id: up
+        run: |
+          set -euo pipefail
+          while IFS='=' read -r k v; do
+            [ -n "$k" ] && echo "$k=$v" >> "$GITHUB_OUTPUT"
+          done < UPSTREAM.env
+
+      - name: Newer upstream release?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAGE: ${{ steps.up.outputs.releases }}
+          PINNED: ${{ steps.up.outputs.version }}
+        run: |
+          set -euo pipefail
+          latest=$(curl -fsSL "$PAGE" | grep -oE 'mpg123-[0-9]+\.[0-9]+\.[0-9]+\.tar\.bz2' \
+            | sed 's/^mpg123-//; s/\.tar\.bz2$//' | sort -uV | tail -1)
+          [ -n "$latest" ] || { echo "no release found on $PAGE" >&2; exit 1; }
+          echo "pinned $PINNED, latest $latest"
+          if [ "$latest" != "$PINNED" ]; then
+            title="Upstream release $latest (pinned: $PINNED)"
+            if [ -z "$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[].number')" ]; then
+              gh issue create --title "$title" --label upstream --body \
+                "A newer mpg123 release is available: \`$latest\` ($PAGE).
+
+          Steps (SPEC-thirdparty TP-11): update \`UPSTREAM.env\` (version, URLs, SHA-256 of the tarball), check \`build/config.h\` and the source list, reapply \`patches/\`, build, run the tests, release, then update DeskSafe." \
+              || gh issue create --title "$title" --body "Newer mpg123 release: \`$latest\`."
+            fi
+          fi
+
+      - name: Known vulnerabilities in the pinned version? (OSV.dev, Debian ecosystem)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PINNED: ${{ steps.up.outputs.version }}
+        run: |
+          set -euo pipefail
+          resp=$(curl -fsS -X POST https://api.osv.dev/v1/query \
+                   -H 'Content-Type: application/json' \
+                   -d "{\"package\": {\"name\": \"mpg123\", \"ecosystem\": \"Debian\"}, \"version\": \"$PINNED-0\"}")
+          ids=$(echo "$resp" | jq -r '.vulns[]?.id' | sort)
+          if [ -z "$ids" ]; then echo "no advisories"; exit 0; fi
+          echo "$ids"
+          for id in $ids; do
+            title="Security advisory $id affects pinned $PINNED"
+            if [ -z "$(gh issue list --state all --search "in:title \"$id\"" --json number --jq '.[].number')" ]; then
+              summary=$(echo "$resp" | jq -r --arg id "$id" '.vulns[] | select(.id==$id) | .summary // .details // "no summary"' | head -c 2000)
+              gh issue create --title "$title" --label security --body \
+                "OSV: https://osv.dev/vulnerability/$id
+
+          $summary
+
+          Target (SPEC-thirdparty TP-11): fixed release within 14 days for high or critical." \
+              || gh issue create --title "$title" --body "OSV: https://osv.dev/vulnerability/$id"
+            fi
+          done
