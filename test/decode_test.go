@@ -303,7 +303,10 @@ func TestAgainstNative(t *testing.T) {
 			for i := range want {
 				maxDiff = max(maxDiff, math.Abs(float64(res.samples[i]-want[i])))
 			}
-			if maxDiff > 1e-6 {
+			// Bit-exact output isn't expected: clang for WebAssembly and gcc for x86
+			// round some float operations differently. Seen: about 2e-6 of full
+			// scale (-113 dB), far below what changes a loudness measurement.
+			if maxDiff > 1e-5 {
 				t.Errorf("max difference to native %g", maxDiff)
 			}
 			t.Logf("%s: %d samples per channel (encoded %d), max difference %g; decoded %d s in %v (%.0fx real time; 1 h ≈ %.1f s)",

@@ -12,7 +12,7 @@
 | Stripped to | The generic C decoder (`OPT_GENERIC`) with float output, Layers I to III, gapless playback, the portable reader API; a small C interface ([`shim/`](shim), ABI 1). No integer output, resampling, equalizer, ICY, ID3 parsing, output modules or programs |
 | Patches | 0 |
 | Module size | About 190 KB |
-| Verified | In wazero v1.12.0 ([`test/`](test)): hand-made frames decode to the expected silence; non-audio, empty and aborted streams are refused. In CI, MP3s made by lame (CBR, VBR with LAME tag, mono, MPEG-2) decode to the same samples as a native mpg123 built from the same tarball with the same decoder, with the decoding speed |
+| Verified | In wazero v1.12.0 ([`test/`](test)): hand-made frames decode to the expected silence; non-audio, empty and aborted streams are refused. In CI, MP3s made by lame (CBR, VBR with LAME tag, mono, MPEG-2) decode to the same number of samples as a native mpg123 built from the same tarball with the same decoder, and to the same values within 1e-5 of full scale (seen: about 2e-6, float rounding of clang for WebAssembly against gcc for x86), with the decoding speed |
 | Reproducible | Two builds give the same SHA-256 (checked in CI) |
 
 **Runtime requirement:** none beyond wazero's core features.
