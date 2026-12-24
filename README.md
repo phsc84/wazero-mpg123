@@ -28,7 +28,8 @@ mpg123 is developed in Subversion and released as tarballs; there is no official
 upstream/       the downloaded tarball (not in git)
 patches/        numbered patches, each starting with why it is needed (none yet)
 shim/           mpg123_shim.h/.c: the interface DeskSafe calls
-build/          build.sh, config.h, Dockerfile (pinned wasi-sdk), docker-build.sh
+build/          build.sh, common.sh (the same in all wazero forks), config.h, docker-build.sh,
+                Dockerfile (pinned wasi-sdk)
 test/wazero/    streams decoded in wazero (Go module), compared with native
                 mpg123 in CI
 UPSTREAM.env    tracked upstream: version, tarball URLs and SHA-256, release page

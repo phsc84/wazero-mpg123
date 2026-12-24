@@ -41,13 +41,11 @@ jobs:
           echo "pinned $PINNED, latest $latest"
           if [ "$latest" != "$PINNED" ]; then
             title="Upstream release $latest (pinned: $PINNED)"
-            if [ -z "$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[].number')" ]; then
-              gh issue create --title "$title" --label upstream --body \
-                "A newer mpg123 release is available: \`$latest\` ($PAGE).
+            .github/open-issue.sh "$title" upstream open "$title" <<EOF
+          A newer mpg123 release is available: \`$latest\` ($PAGE).
 
-          Steps (SPEC-thirdparty TP-11): update \`UPSTREAM.env\` (version, URLs, SHA-256 of the tarball), check \`build/config.h\` and the source list, reapply \`patches/\`, build, run the tests, release, then update DeskSafe." \
-              || gh issue create --title "$title" --body "Newer mpg123 release: \`$latest\`."
-            fi
+          Steps (SPEC-thirdparty TP-11): update \`UPSTREAM.env\` (version, URLs, SHA-256 of the tarball), check \`build/config.h\` and the source list, reapply \`patches/\`, build, run the tests, release, then update DeskSafe.
+          EOF
           fi
 
       - name: Known vulnerabilities in the pinned version? (OSV.dev, Debian ecosystem)
@@ -63,15 +61,12 @@ jobs:
           if [ -z "$ids" ]; then echo "no advisories"; exit 0; fi
           echo "$ids"
           for id in $ids; do
-            title="Security advisory $id affects pinned $PINNED"
-            if [ -z "$(gh issue list --state all --search "in:title \"$id\"" --json number --jq '.[].number')" ]; then
-              summary=$(echo "$resp" | jq -r --arg id "$id" '.vulns[] | select(.id==$id) | .summary // .details // "no summary"' | head -c 2000)
-              gh issue create --title "$title" --label security --body \
-                "OSV: https://osv.dev/vulnerability/$id
+            summary=$(echo "$resp" | jq -r --arg id "$id" '.vulns[] | select(.id==$id) | .summary // .details // "no summary" | .[0:2000]')
+            .github/open-issue.sh "Security advisory $id affects pinned $PINNED" security all "$id" <<EOF
+          OSV: https://osv.dev/vulnerability/$id
 
           $summary
 
-          Target (SPEC-thirdparty TP-11): fixed release within 14 days for high or critical." \
-              || gh issue create --title "$title" --body "OSV: https://osv.dev/vulnerability/$id"
-            fi
+          Target (SPEC-thirdparty TP-11): fixed release within 14 days for high or critical.
+          EOF
           done

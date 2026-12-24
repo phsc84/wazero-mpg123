@@ -10,8 +10,6 @@ package wazero
 import (
 	"bytes"
 	"encoding/binary"
-	"errors"
-	"io"
 	"math"
 	"math/rand/v2"
 	"os"
@@ -20,6 +18,8 @@ import (
 	"testing"
 	"time"
 )
+
+const wasmFile = "mpg123.wasm"
 
 // silentFrame is an MPEG-1 Layer III frame (128 kbit/s, 44.1 kHz, joint
 // stereo) whose side info and main data are all zero: it decodes to 1152
@@ -49,7 +49,7 @@ func TestSilentFrames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.info.rate != 44100 || res.info.channels != 2 || res.info.md5 != 0 {
+	if res.info.Rate != 44100 || res.info.Channels != 2 || res.info.MD5 != 0 {
 		t.Errorf("info %+v", res.info)
 	}
 	// Without a LAME tag nothing is cut: 100 frames of 1152 samples.
@@ -72,17 +72,6 @@ func TestNotMPEG(t *testing.T) {
 			t.Errorf("%d bytes of non-audio were accepted", len(b))
 		}
 	}
-}
-
-// failingReader returns data, then an error (a cancel in DeskSafe).
-type failingReader struct{ r io.Reader }
-
-func (f *failingReader) Read(b []byte) (int, error) {
-	n, err := f.r.Read(b)
-	if err == io.EOF || n == 0 {
-		return 0, errors.New("cancelled")
-	}
-	return n, nil
 }
 
 func TestAbort(t *testing.T) {
