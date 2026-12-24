@@ -13,16 +13,10 @@
 # Output: out/mpg123.wasm, out/VERSION, out/SHA256SUMS
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-WASI_SDK="${WASI_SDK:-/opt/wasi-sdk}"
-WORK="${WORK:-$ROOT/work}"
-OUT="${OUT:-$ROOT/out}"
+NAME=mpg123
+. "$(dirname "$0")/common.sh"
 
-CC="$WASI_SDK/bin/clang"
-[ -x "$CC" ] || [ -x "$CC.exe" ] || { echo "wasi-sdk not found in $WASI_SDK (set WASI_SDK)" >&2; exit 1; }
-
-get() { sed -n "s/^$1=//p" "$ROOT/UPSTREAM.env"; }
-VERSION="$(get version)"
+VERSION="$(pinned version)"
 TARBALL="$ROOT/upstream/mpg123-$VERSION.tar.bz2"
 
 # No exceptions, no threads, no SIMD: the generic decoder needs none of them.
@@ -37,45 +31,27 @@ SOURCES="libmpg123/parse libmpg123/frame libmpg123/format libmpg123/dct64 libmpg
 echo "== get the release tarball"
 mkdir -p "$ROOT/upstream"
 if [ ! -f "$TARBALL" ]; then
-  curl -fsSL -o "$TARBALL.part" "$(get url)" || curl -fsSL -o "$TARBALL.part" "$(get mirror)"
+  curl -fsSL -o "$TARBALL.part" "$(pinned url)" || curl -fsSL -o "$TARBALL.part" "$(pinned mirror)"
   mv "$TARBALL.part" "$TARBALL"
 fi
-echo "$(get sha256)  $TARBALL" | sha256sum -c - >/dev/null || { echo "SHA-256 mismatch: $TARBALL" >&2; exit 1; }
+echo "$(pinned sha256)  $TARBALL" | sha256sum -c - >/dev/null || { echo "SHA-256 mismatch: $TARBALL" >&2; exit 1; }
 
-rm -rf "$WORK" "$OUT"
-mkdir -p "$WORK" "$OUT"
-
+start
 echo "== unpack and apply patches"
-mkdir "$WORK/src"
 tar -xjf "$TARBALL" -C "$WORK/src" --strip-components=1
-for p in "$ROOT"/patches/*.patch; do
-  [ -e "$p" ] || continue
-  echo "   $(basename "$p")"
-  patch -d "$WORK/src" -p1 --forward --batch --quiet < "$p"
-done
+apply_patches
 
 echo "== compile and link mpg123.wasm (reactor)"
 files=()
 for s in $SOURCES; do files+=("$WORK/src/src/$s.c"); done
-"$CC" --target=wasm32-wasip1 $CFLAGS_COMMON \
+"$WASI_SDK/bin/clang" --target=wasm32-wasip1 $CFLAGS_COMMON \
   -mexec-model=reactor \
-  -DHAVE_CONFIG_H -DOPT_GENERIC -DREAL_IS_FLOAT -DNDEBUG \
+  -DHAVE_CONFIG_H -DPACKAGE_VERSION="\"$VERSION\"" -DOPT_GENERIC -DREAL_IS_FLOAT -DNDEBUG \
   -I "$ROOT/build" -I "$WORK/src/src" -I "$WORK/src/src/include" -I "$WORK/src/src/compat" -I "$WORK/src/src/libmpg123" -I "$ROOT/shim" \
   -Wno-unused-command-line-argument \
   "$ROOT/shim/mpg123_shim.c" "${files[@]}" \
   -Wl,--gc-sections -Wl,--strip-all \
-  -o "$OUT/mpg123.wasm"
+  -o "$OUT/$NAME.wasm"
 
-echo "== VERSION and SHA256SUMS"
-{
-  echo "upstream: mpg123 $VERSION ($(basename "$TARBALL"), sha256 $(get sha256))"
-  echo "fork: $(git -C "$ROOT" describe --tags --always --dirty 2>/dev/null || echo unknown) ($(git -C "$ROOT" rev-parse --verify -q HEAD || echo none))"
-  echo "toolchain: wasi-sdk $(head -1 "$WASI_SDK/VERSION")"
-  echo "flags: $CFLAGS_COMMON, OPT_GENERIC, float output, wasm32-wasip1, reactor"
-  echo "patches: $(ls "$ROOT"/patches/*.patch 2>/dev/null | wc -l)"
-} > "$OUT/VERSION"
-(cd "$OUT" && sha256sum mpg123.wasm > SHA256SUMS)
-
-cat "$OUT/VERSION"
-cat "$OUT/SHA256SUMS"
-ls -l "$OUT/mpg123.wasm"
+finish "mpg123 $VERSION ($(basename "$TARBALL"), sha256 $(pinned sha256))" \
+  "$CFLAGS_COMMON, OPT_GENERIC, float output, wasm32-wasip1, reactor"
