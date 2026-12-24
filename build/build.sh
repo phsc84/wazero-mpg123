@@ -46,21 +46,21 @@ rm -rf "$WORK" "$OUT"
 mkdir -p "$WORK" "$OUT"
 
 echo "== unpack and apply patches"
-tar -xjf "$TARBALL" -C "$WORK"
-SRC="$WORK/mpg123-$VERSION"
+mkdir "$WORK/src"
+tar -xjf "$TARBALL" -C "$WORK/src" --strip-components=1
 for p in "$ROOT"/patches/*.patch; do
   [ -e "$p" ] || continue
   echo "   $(basename "$p")"
-  patch -d "$SRC" -p1 --forward --batch --quiet < "$p"
+  patch -d "$WORK/src" -p1 --forward --batch --quiet < "$p"
 done
 
 echo "== compile and link mpg123.wasm (reactor)"
 files=()
-for s in $SOURCES; do files+=("$SRC/src/$s.c"); done
+for s in $SOURCES; do files+=("$WORK/src/src/$s.c"); done
 "$CC" --target=wasm32-wasip1 $CFLAGS_COMMON \
   -mexec-model=reactor \
   -DHAVE_CONFIG_H -DOPT_GENERIC -DREAL_IS_FLOAT -DNDEBUG \
-  -I "$ROOT/build" -I "$SRC/src" -I "$SRC/src/include" -I "$SRC/src/compat" -I "$SRC/src/libmpg123" -I "$ROOT/shim" \
+  -I "$ROOT/build" -I "$WORK/src/src" -I "$WORK/src/src/include" -I "$WORK/src/src/compat" -I "$WORK/src/src/libmpg123" -I "$ROOT/shim" \
   -Wno-unused-command-line-argument \
   "$ROOT/shim/mpg123_shim.c" "${files[@]}" \
   -Wl,--gc-sections -Wl,--strip-all \
@@ -70,7 +70,7 @@ echo "== VERSION and SHA256SUMS"
 {
   echo "upstream: mpg123 $VERSION ($(basename "$TARBALL"), sha256 $(get sha256))"
   echo "fork: $(git -C "$ROOT" describe --tags --always --dirty 2>/dev/null || echo unknown) ($(git -C "$ROOT" rev-parse --verify -q HEAD || echo none))"
-  echo "toolchain: $(head -1 "$WASI_SDK/VERSION" | sed 's/^/wasi-sdk /')"
+  echo "toolchain: wasi-sdk $(head -1 "$WASI_SDK/VERSION")"
   echo "flags: $CFLAGS_COMMON, OPT_GENERIC, float output, wasm32-wasip1, reactor"
   echo "patches: $(ls "$ROOT"/patches/*.patch 2>/dev/null | wc -l)"
 } > "$OUT/VERSION"
