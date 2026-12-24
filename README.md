@@ -10,9 +10,10 @@
 | Toolchain | wasi-sdk 34 (`wasm32-wasip1`, WASI reactor), no compiler fork |
 | setjmp/longjmp | Not used by the generic decoder (only by ARM CPU detection, which isn't built): no exception handling, no threads, no SIMD |
 | Stripped to | The generic C decoder (`OPT_GENERIC`) with float output, Layers I to III, gapless playback, the portable reader API; a small C interface ([`shim/`](shim), ABI 1). No integer output, resampling, equalizer, ICY, ID3 parsing, output modules or programs |
-| Patches | 0 |
+| Patches | 0 ([`patches/`](patches)) |
 | Module size | About 190 KB |
-| Verified | In wazero v1.12.0 ([`test/`](test)): hand-made frames decode to the expected silence; non-audio, empty and aborted streams are refused. In CI, MP3s made by lame (CBR, VBR with LAME tag, mono, MPEG-2) decode to the same number of samples as a native mpg123 built from the same tarball with the same decoder, and to the same values within 1e-5 of full scale (seen: about 2e-6, float rounding of clang for WebAssembly against gcc for x86), with the decoding speed |
+| Verified | In wazero v1.12.0 ([`test/wazero`](test/wazero)): hand-made frames decode to the expected silence; non-audio, empty and aborted streams are refused. In CI, MP3s made by lame (CBR, VBR with LAME tag, mono, MPEG-2) decode to the same number of samples as a native mpg123 built from the same tarball with the same decoder, and to the same values within 1e-5 of full scale (seen: about 2e-6, float rounding of clang for WebAssembly against gcc for x86) |
+| Speed | 1 h of MP3 in about 10–19 s in wazero, on a GitHub runner |
 | Reproducible | Two builds give the same SHA-256 (checked in CI) |
 
 **Runtime requirement:** none beyond wazero's core features.
@@ -25,10 +26,11 @@ mpg123 is developed in Subversion and released as tarballs; there is no official
 
 ```
 upstream/       the downloaded tarball (not in git)
-patches/        numbered patches, each starting with why it is needed (none so far)
+patches/        numbered patches, each starting with why it is needed (none yet)
 shim/           mpg123_shim.h/.c: the interface DeskSafe calls
 build/          build.sh, config.h, Dockerfile (pinned wasi-sdk), docker-build.sh
-test/           streams decoded in wazero (Go), compared with native mpg123 in CI
+test/wazero/    streams decoded in wazero (Go module), compared with native
+                mpg123 in CI
 UPSTREAM.env    tracked upstream: version, tarball URLs and SHA-256, release page
 ```
 
@@ -50,7 +52,7 @@ The module needs no file system, environment or arguments. In wazero, provide `e
 git clone https://github.com/phsc84/wazero-mpg123
 cd wazero-mpg123
 build/docker-build.sh               # or: WASI_SDK=/path/to/wasi-sdk build/build.sh
-cd test && go test ./...
+cd test/wazero && go test ./...
 ```
 
 A build takes a few seconds. Output: `out/mpg123.wasm`, `out/VERSION`, `out/SHA256SUMS`.
@@ -61,7 +63,11 @@ A release `v*` publishes `mpg123.wasm`, `VERSION` and `SHA256SUMS`. Push a tag, 
 
 ## Updates
 
-`.github/workflows/upstream-check.yml` runs weekly: a newer release on mpg123.de, or an advisory on OSV.dev affecting the pinned version (OSV can't match mpg123 by commit, so it is asked for the Debian ecosystem, which compares versions as dpkg does), opens an issue (DeskSafe SPEC-thirdparty TP-10). Dependabot keeps wazero, the GitHub Actions and the build container's base image up to date. To update: change version, URLs and SHA-256 in `UPSTREAM.env`, check `build/config.h` and the source list against the new release, build, test, release, then update DeskSafe.
+A weekly workflow (`.github/workflows/upstream-check.yml`) opens an issue when mpg123.de has a newer release or when [OSV.dev](https://osv.dev) lists an advisory for the pinned version (OSV can't match mpg123 by commit, so it is asked for the Debian ecosystem, which compares versions as dpkg does). Dependabot keeps the GitHub Actions, the Go test module and the build image up to date. To update mpg123: change version, URLs and SHA-256 in `UPSTREAM.env`, check `build/config.h` and the source list against the new release, check that every patch is still needed, build, test, create a release.
+
+## Credit
+
+None taken over: the build, the shim and the tests are written for this repository.
 
 ## Licence
 

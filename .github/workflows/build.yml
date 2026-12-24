@@ -1,5 +1,5 @@
 # Builds mpg123.wasm in the pinned container, checks that the build is
-# reproducible, tests it end to end with wazero, and publishes it on tags
+# reproducible, tests it end to end in wazero, and publishes it on tags
 # (SPEC-thirdparty TP-4).
 name: build
 
@@ -33,7 +33,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version-file: test/go.mod
+          go-version-file: test/wazero/go.mod
 
       - name: lame, and a native mpg123 from the same tarball with the same decoder
         run: |
@@ -46,19 +46,19 @@ jobs:
           make -j"$(nproc)" -s
           echo "MPG123_NATIVE=/tmp/native/src/mpg123" >> "$GITHUB_ENV"
 
-      - name: Test with wazero
-        working-directory: test
+      - name: Test in wazero
+        working-directory: test/wazero
         run: |
           go mod verify
           go test -v -count=1 ./...
 
-      - name: Speed with wazero (SPEC-audio AS-3)
-        working-directory: test
+      - name: Benchmark in wazero (SPEC-audio AS-3)
+        working-directory: test/wazero
         run: go test -v -count=1 -run TestAgainstNative ./...
 
       - uses: actions/upload-artifact@v7
         with:
-          name: mpg123.wasm
+          name: mpg123-wasm
           path: out/
 
       - name: Release
